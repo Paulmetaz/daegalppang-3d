@@ -9,6 +9,13 @@
   <script src="https://cdn.jsdelivr.net/npm/fflate@0.7.4/umd/index.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FBXLoader.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <!-- Three.js r128 공식 후처리(UnrealBloomPass) 모듈 -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
 
@@ -84,12 +91,18 @@
       height: 100%;
     }
 
-    /* Floating damage/combo text */
+    /* 데미지·콤보 팝업 숫자 (선명한 외곽선 및 Drop Shadow 적용) */
     .float-pop {
       position: absolute;
       pointer-events: none;
       font-weight: 900;
-      text-shadow: 0 2px 8px rgba(0,0,0,0.65), 0 0 2px rgba(0,0,0,0.9);
+      text-shadow:
+        -1.5px -1.5px 0 rgba(2, 6, 23, 0.92),
+         1.5px -1.5px 0 rgba(2, 6, 23, 0.92),
+        -1.5px  1.5px 0 rgba(2, 6, 23, 0.92),
+         1.5px  1.5px 0 rgba(2, 6, 23, 0.92),
+         0 3px 10px rgba(0, 0, 0, 0.72);
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
       animation: floatUp 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
       z-index: 25;
       white-space: nowrap;
@@ -97,9 +110,10 @@
     }
 
     @keyframes floatUp {
-      0% { opacity: 0; transform: translate(-50%, -20%) scale(0.6); }
-      18% { opacity: 1; transform: translate(-50%, -60%) scale(1.15); }
-      100% { opacity: 0; transform: translate(-50%, -150%) scale(0.9); }
+      0% { opacity: 0; transform: translate(-50%, -18%) scale(0.55); }
+      16% { opacity: 1; transform: translate(-50%, -62%) scale(1.26); }
+      32% { transform: translate(-50%, -78%) scale(0.98); }
+      100% { opacity: 0; transform: translate(-50%, -155%) scale(0.9); }
     }
 
     /* Virtual joystick */
@@ -167,13 +181,23 @@
       100% { transform: translate(0, 0); }
     }
 
+    /* 상단 스코어보드 외곽선 및 탄성(Pop) 애니메이션 */
+    #scoreboard-pill {
+      filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.55));
+    }
+    #score-value {
+      text-shadow:
+        0 2px 0 rgba(2, 6, 23, 0.92),
+        0 0 10px rgba(94, 234, 212, 0.25);
+    }
     @keyframes scoreBump {
       0%   { transform: scale(1); }
-      35%  { transform: scale(1.24); color: #5eead4; text-shadow: 0 0 14px rgba(94, 234, 212, 0.85); }
+      28%  { transform: scale(1.36) translateY(-2px); color: #fef08a; text-shadow: 0 2px 0 rgba(120, 53, 15, 0.95), 0 0 16px rgba(250, 204, 21, 0.92); }
+      58%  { transform: scale(0.94); color: #5eead4; }
       100% { transform: scale(1); }
     }
     .score-bump {
-      animation: scoreBump 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      animation: scoreBump 0.34s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
 
     .score-spark {
@@ -503,6 +527,9 @@
             <button id="btn-mute" type="button" class="w-7 h-7 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-xs transition active:scale-95" title="사운드 켜기/끄기">
               🔊
             </button>
+            <button id="btn-perf-toggle" type="button" class="px-1.5 h-7 flex items-center justify-center rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-white/15 text-[10px] font-black text-emerald-300 transition active:scale-95" title="성능 디버그 표시 토글 (F 키)">
+              FPS
+            </button>
             <button id="btn-quick-restart" type="button" class="w-7 h-7 flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-xs transition active:scale-95" title="즉시 재시작">
               ↻
             </button>
@@ -534,9 +561,15 @@
         <div id="buff-banner" class="hidden mt-2 mx-auto w-fit px-3 py-1 rounded-full bg-amber-400/90 text-slate-950 text-[11px] font-black shadow-lg">
           🥯 베이글 반사 버프 활성! (10s)
         </div>
-        <!-- Fever Banner -->
+        <!-- 피버 타임 배너 -->
         <div id="fever-banner" class="hidden mt-1.5 mx-auto w-fit px-3.5 py-1 rounded-full bg-gradient-to-r from-amber-300 via-yellow-200 to-rose-400 text-slate-950 text-[11px] font-black shadow-xl tracking-wide animate-pulse border border-white/70">
           🔥 FEVER TIME! 점수 2배!
+        </div>
+        <!-- 토글형 성능 디버그 오버레이 (기본 숨김, FPS 버튼 또는 F/` 키) -->
+        <div id="perf-debug-panel" class="hidden mt-1.5 ml-1 w-fit px-2.5 py-1.5 rounded-xl bg-slate-950/85 border border-emerald-400/40 text-[10px] font-mono text-emerald-200 leading-tight backdrop-blur-md shadow-lg tabular-nums">
+          FPS: <span id="dbg-fps">--</span> | Q<span id="dbg-quality">0</span><br />
+          Draw: <span id="dbg-calls">0</span> | Tri: <span id="dbg-tris">0</span><br />
+          Pool: <span id="dbg-pool">0</span> active
         </div>
       </div>
 
@@ -1333,6 +1366,7 @@
       return tex;
     }
 
+    // 스타일라이즈드 카툰 재질 통일 (FBX 텍스처 보존 + 림 하이라이트 대비 강화)
     function applyMatteToonShading(rootObj) {
       if (!rootObj) return rootObj;
       const grad = getToonGradientMap();
@@ -1340,10 +1374,13 @@
         if (!child.isMesh || !child.material) return;
         const convertMat = (m) => {
           if (m.isMeshStandardMaterial || m.isMeshPhongMaterial) {
+            const baseCol = m.color ? m.color.clone() : new THREE.Color(0xffffff);
+            const hasCustomEmissive = m.emissive && m.emissive.getHex() !== 0x000000 && (m.emissiveIntensity || 0) > 0;
             return new THREE.MeshToonMaterial({
-              color: m.color ? m.color.clone() : new THREE.Color(0xffffff),
-              emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0x000000),
-              emissiveIntensity: m.emissiveIntensity || 0,
+              color: baseCol,
+              map: m.map || null,
+              emissive: hasCustomEmissive ? m.emissive.clone() : baseCol.clone().multiplyScalar(0.06),
+              emissiveIntensity: hasCustomEmissive ? Math.min(1.8, m.emissiveIntensity || 0.8) : 0.35,
               transparent: m.transparent,
               opacity: m.opacity,
               side: m.side,
@@ -2256,46 +2293,437 @@
     // =========================================================================
     // 6. INITIALIZE THREE.JS SCENE
     // =========================================================================
+    // =========================================================================
+    // 모바일 성능 최적화: 기기 감지 · 공용 캐시 · 스크래치 객체 · InstancedMesh 풀
+    // =========================================================================
+    const IS_MOBILE = (
+      typeof navigator !== 'undefined' &&
+      /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+    ) || (typeof window !== 'undefined' && window.innerWidth <= 768);
+    const MAX_DPR = IS_MOBILE ? 1.5 : 2.0;
+    const SHADOW_MAP_SIZE = IS_MOBILE ? 1024 : 2048;
+    const BLOOM_BASE_SCALE = IS_MOBILE ? 0.5 : 0.75;
+
+    // 매 프레임 임시 객체 할당(GC) 방지를 위한 공용 스크래치 객체
+    const _tmpVec3 = new THREE.Vector3();
+    const _tmpVec3B = new THREE.Vector3();
+    const _tmpMat4 = new THREE.Matrix4();
+    const _tmpQuat = new THREE.Quaternion();
+    const _tmpScale = new THREE.Vector3();
+    const _tmpEuler = new THREE.Euler();
+    const _tmpColor = new THREE.Color();
+
+    // 공용 Geometry / Material 캐시 (dispose 대상에서 제외)
+    const SHARED_GEO = {};
+    const SHARED_MAT = {};
+
+    function initSharedResources() {
+      if (SHARED_GEO.particle) return;
+      SHARED_GEO.particle = new THREE.SphereGeometry(0.14, 7, 7);
+      SHARED_GEO.steam = new THREE.SphereGeometry(0.19, 6, 6);
+      SHARED_GEO.spark = new THREE.BoxGeometry(0.11, 0.11, 0.62);
+      SHARED_GEO.debris = new THREE.BoxGeometry(0.26, 0.22, 0.26);
+      SHARED_GEO.flash = new THREE.SphereGeometry(0.55, 10, 10);
+
+      SHARED_MAT.instParticle = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.94 });
+      SHARED_MAT.instSteam = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.58 });
+      SHARED_MAT.instSpark = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.96 });
+      SHARED_MAT.instDebris = new THREE.MeshToonMaterial({ color: 0xffffff });
+      SHARED_MAT.flash = new THREE.MeshBasicMaterial({ color: 0xfef9c3, transparent: true, opacity: 0.92 });
+    }
+
+    // InstancedMesh 기반 통합 파티클·파편·스파크·연기 오브젝트 풀 (드로우 콜 최소화)
+    const instPools = {
+      particle: null,
+      steam: null,
+      spark: null,
+      debris: null
+    };
+
+    function createInstancedPool(key, geo, mat, capacity) {
+      const mesh = new THREE.InstancedMesh(geo, mat, capacity);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false; // 전역 이펙트 풀
+      mesh.count = capacity;
+      mesh.userData.isSharedPool = true;
+      const items = [];
+      _tmpScale.set(0, 0, 0);
+      _tmpQuat.identity();
+      _tmpVec3.set(0, -999, 0);
+      _tmpMat4.compose(_tmpVec3, _tmpQuat, _tmpScale);
+      for (let i = 0; i < capacity; i++) {
+        mesh.setMatrixAt(i, _tmpMat4);
+        if (mesh.setColorAt) {
+          _tmpColor.setHex(0xffffff);
+          mesh.setColorAt(i, _tmpColor);
+        }
+        items.push({ active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, rvx: 0, rvy: 0, rvz: 0, life: 0, maxLife: 1, scale: 1 });
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      scene.add(mesh);
+      return { key, mesh, items, capacity, cursor: 0, activeCount: 0 };
+    }
+
+    function initInstancedPools() {
+      initSharedResources();
+      if (instPools.particle) return;
+      instPools.particle = createInstancedPool('particle', SHARED_GEO.particle, SHARED_MAT.instParticle, IS_MOBILE ? 64 : 96);
+      instPools.steam = createInstancedPool('steam', SHARED_GEO.steam, SHARED_MAT.instSteam, IS_MOBILE ? 40 : 64);
+      instPools.spark = createInstancedPool('spark', SHARED_GEO.spark, SHARED_MAT.instSpark, IS_MOBILE ? 64 : 96);
+      instPools.debris = createInstancedPool('debris', SHARED_GEO.debris, SHARED_MAT.instDebris, IS_MOBILE ? 64 : 96);
+    }
+
+    function spawnFromInstPool(poolName, x, y, z, vx, vy, vz, life, scale, colorHex, rvx = 0, rvy = 0, rvz = 0, rx = 0, ry = 0, rz = 0) {
+      const pool = instPools[poolName];
+      if (!pool) return;
+      const idx = pool.cursor;
+      pool.cursor = (pool.cursor + 1) % pool.capacity;
+      const it = pool.items[idx];
+      if (!it.active) pool.activeCount++;
+      it.active = true;
+      it.x = x; it.y = y; it.z = z;
+      it.vx = vx; it.vy = vy; it.vz = vz;
+      it.rx = rx; it.ry = ry; it.rz = rz;
+      it.rvx = rvx; it.rvy = rvy; it.rvz = rvz;
+      it.life = life; it.maxLife = Math.max(0.05, life);
+      it.scale = scale;
+      if (pool.mesh.setColorAt && colorHex !== undefined) {
+        _tmpColor.setHex(colorHex);
+        pool.mesh.setColorAt(idx, _tmpColor);
+        if (pool.mesh.instanceColor) pool.mesh.instanceColor.needsUpdate = true;
+      }
+    }
+
+    function updateInstancedPools(dt) {
+      const poolKeys = ['particle', 'steam', 'spark', 'debris'];
+      let totalActive = 0;
+      for (let pk = 0; pk < poolKeys.length; pk++) {
+        const pool = instPools[poolKeys[pk]];
+        if (!pool) continue;
+        const isSteam = pool.key === 'steam';
+        const isDebris = pool.key === 'debris';
+        const isSpark = pool.key === 'spark';
+        let dirty = false;
+        let alive = 0;
+        for (let i = 0; i < pool.capacity; i++) {
+          const it = pool.items[i];
+          if (!it.active) continue;
+          it.life -= dt;
+          if (it.life <= 0) {
+            it.active = false;
+            _tmpVec3.set(0, -999, 0);
+            _tmpScale.set(0, 0, 0);
+            _tmpQuat.identity();
+            _tmpMat4.compose(_tmpVec3, _tmpQuat, _tmpScale);
+            pool.mesh.setMatrixAt(i, _tmpMat4);
+            dirty = true;
+            continue;
+          }
+          alive++;
+          it.x += it.vx * dt;
+          it.y += it.vy * dt;
+          it.z += it.vz * dt;
+          if (isSteam) {
+            it.vx *= 0.96;
+            it.vz *= 0.96;
+          } else {
+            it.vy -= (isDebris ? 18.0 : 12.5) * dt;
+            if (isDebris && it.y < 0.14) {
+              it.y = 0.14;
+              it.vy *= -0.35;
+              it.vx *= 0.72;
+              it.vz *= 0.72;
+            }
+          }
+          it.rx += it.rvx * dt;
+          it.ry += it.rvy * dt;
+          it.rz += it.rvz * dt;
+          const t = it.life / it.maxLife;
+          const curScale = isSteam ? it.scale * (1.2 + (1 - t) * 1.1) : it.scale * (isSpark ? t : (0.35 + t * 0.65));
+          _tmpVec3.set(it.x, it.y, it.z);
+          _tmpEuler.set(it.rx, it.ry, it.rz);
+          _tmpQuat.setFromEuler(_tmpEuler);
+          _tmpScale.set(curScale, curScale, isSpark ? curScale * 1.5 : curScale);
+          _tmpMat4.compose(_tmpVec3, _tmpQuat, _tmpScale);
+          pool.mesh.setMatrixAt(i, _tmpMat4);
+          dirty = true;
+        }
+        pool.activeCount = alive;
+        totalActive += alive;
+        if (dirty) pool.mesh.instanceMatrix.needsUpdate = true;
+      }
+      return totalActive;
+    }
+
+    function clearInstancedPools() {
+      ['particle', 'steam', 'spark', 'debris'].forEach((k) => {
+        const pool = instPools[k];
+        if (!pool) return;
+        _tmpVec3.set(0, -999, 0);
+        _tmpScale.set(0, 0, 0);
+        _tmpQuat.identity();
+        _tmpMat4.compose(_tmpVec3, _tmpQuat, _tmpScale);
+        for (let i = 0; i < pool.capacity; i++) {
+          pool.items[i].active = false;
+          pool.mesh.setMatrixAt(i, _tmpMat4);
+        }
+        pool.activeCount = 0;
+        pool.mesh.instanceMatrix.needsUpdate = true;
+      });
+    }
+
+    // 공용 캐시·FBX 원본 캐시를 보호하면서 일회성 GPU 리소스를 안전하게 해제(.dispose)
+    function disposeObject3D(root) {
+      if (!root) return;
+      const sharedGeos = new Set(Object.values(SHARED_GEO));
+      const sharedMats = new Set(Object.values(SHARED_MAT));
+      root.traverse((obj) => {
+        if (obj.userData && obj.userData.isSharedPool) return;
+        if (obj.geometry && !sharedGeos.has(obj.geometry) && obj.geometry.dispose) {
+          // FBX 원본 캐시 지오메트리는 재사용을 위해 유지
+          if (!obj.userData || !obj.userData.isCustomFbx) {
+            obj.geometry.dispose();
+          }
+        }
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => {
+            if (!m || sharedMats.has(m)) return;
+            if (m.map && m.map.dispose && !(obj.userData && obj.userData.isCustomFbx)) {
+              // 텍스처가 외부 FBX 공유 텍스처가 아닌 경우에만 해제
+              if (m.userData && m.userData.disposableMap) m.map.dispose();
+            }
+            if (m.dispose && !(obj.userData && obj.userData.isCustomFbx)) m.dispose();
+          });
+        }
+      });
+    }
+
+    // 동적 품질 조절(Adaptive Quality) 및 토글형 성능 디버그 상태
+    const perfState = {
+      qualityLevel: 0, // 0: 최고(Bloom+그림자), 1: 절충(Bloom 0.35배), 2: 성능 우선(Bloom 끔)
+      fpsAccumTime: 0,
+      fpsFrames: 0,
+      currentFps: 60,
+      lowFpsStreak: 0,
+      debugVisible: false,
+      pausedByVisibility: false
+    };
+
+    function applyAdaptiveQuality(level) {
+      if (perfState.qualityLevel === level) return;
+      perfState.qualityLevel = level;
+      if (level === 0) {
+        if (bloomPass) {
+          const r = elContainer.getBoundingClientRect();
+          bloomPass.setSize(Math.max(1, Math.floor(r.width * BLOOM_BASE_SCALE)), Math.max(1, Math.floor(r.height * BLOOM_BASE_SCALE)));
+          bloomEnabled = true;
+        }
+      } else if (level === 1) {
+        if (bloomPass) {
+          const r = elContainer.getBoundingClientRect();
+          bloomPass.setSize(Math.max(1, Math.floor(r.width * 0.35)), Math.max(1, Math.floor(r.height * 0.35)));
+          bloomPass.strength = Math.min(bloomPass.strength, 0.2);
+          bloomEnabled = true;
+        }
+      } else {
+        bloomEnabled = false;
+      }
+    }
+
+    function updatePerfMonitor(dt) {
+      perfState.fpsAccumTime += dt;
+      perfState.fpsFrames += 1;
+      if (perfState.fpsAccumTime >= 0.5) {
+        const fps = Math.round(perfState.fpsFrames / Math.max(0.001, perfState.fpsAccumTime));
+        perfState.currentFps = fps;
+        perfState.fpsAccumTime = 0;
+        perfState.fpsFrames = 0;
+
+        // 45fps 미만 지속 시 단계적으로 자동 경량화
+        if (state.status === 'playing' && fps < 45) {
+          perfState.lowFpsStreak += 1;
+          if (perfState.lowFpsStreak >= 2 && perfState.qualityLevel < 2) {
+            applyAdaptiveQuality(perfState.qualityLevel + 1);
+            perfState.lowFpsStreak = 0;
+          }
+        } else {
+          perfState.lowFpsStreak = 0;
+        }
+
+        if (perfState.debugVisible) {
+          const elFps = document.getElementById('dbg-fps');
+          const elQ = document.getElementById('dbg-quality');
+          const elCalls = document.getElementById('dbg-calls');
+          const elTris = document.getElementById('dbg-tris');
+          const elPool = document.getElementById('dbg-pool');
+          if (elFps) elFps.textContent = `${fps}`;
+          if (elQ) elQ.textContent = `${perfState.qualityLevel}`;
+          if (elCalls && renderer && renderer.info) elCalls.textContent = `${renderer.info.render.calls}`;
+          if (elTris && renderer && renderer.info) elTris.textContent = `${renderer.info.render.triangles}`;
+          if (elPool) {
+            const active = ['particle', 'steam', 'spark', 'debris'].reduce((acc, k) => acc + (instPools[k] ? instPools[k].activeCount : 0), 0);
+            elPool.textContent = `${active}`;
+          }
+        }
+      }
+    }
+
+    // DOM 플로팅 숫자 팝업 풀 (createElement/remove 반복으로 인한 GC 방지)
+    const floatingPool = [];
+    const FLOATING_POOL_SIZE = 12;
+    let floatingPoolCursor = 0;
+
+    function initFloatingPool() {
+      if (!elFloatingLayer || floatingPool.length > 0) return;
+      for (let i = 0; i < FLOATING_POOL_SIZE; i++) {
+        const div = document.createElement('div');
+        div.style.display = 'none';
+        div.dataset.timer = '0';
+        elFloatingLayer.appendChild(div);
+        floatingPool.push(div);
+      }
+    }
+
+    // 후처리(UnrealBloomPass) 및 환경 보간용 상태 변수
+    let composer = null;
+    let bloomPass = null;
+    let bloomEnabled = false;
+    const envTargetBgColor = new THREE.Color(0x2ea7e0);
+    const envTargetFogColor = new THREE.Color(0x68c4f0);
+    let envTargetFogDensity = 0.0085;
+    const envTargetHemiSky = new THREE.Color(0xe8f5ff);
+    const envTargetHemiGround = new THREE.Color(0x9fb8d4);
+    const envTargetDirColor = new THREE.Color(0xfff4df);
+    const envTargetRimColor = new THREE.Color(0x38bdf8);
+
     function initThree() {
       scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x38bdf8);
-      scene.fog = new THREE.Fog(0x7dd3fc, 56, 132);
+      scene.background = new THREE.Color(0x2ea7e0);
+      // 부드러운 거리감 표현을 위한 지수형 안개(FogExp2) 적용
+      scene.fog = new THREE.FogExp2(0x68c4f0, 0.0085);
 
-      // True 45° Diagonal Isometric Quarter-View (Diablo / TARAE ARPG style: telephoto 27° FOV)
+      // 기존 45도 쿼터뷰 카메라 구도 유지 (망원 27도 FOV)
       camera = new THREE.PerspectiveCamera(27, 1, 0.5, 280);
       camera.position.set(16.5, 22.5, 21.9);
       camera.lookAt(0, 0.4, 5.4);
 
+      // 안티앨리어싱·ACESFilmic 톤매핑·sRGB 색공간·모바일 DPR 1.5 / 데스크톱 2.0 제한
       renderer = new THREE.WebGLRenderer({ canvas: elCanvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
       renderer.autoClearStencil = true;
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.06;
+      renderer.outputEncoding = THREE.sRGBEncoding; // Three.js r128 표준 sRGB 출력
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
 
-      // Wind Waker + TUNIC Sculptural Cross-Lit Sunlight & Ultra-Soft Airy Shadows
-      sceneHemiLight = new THREE.HemisphereLight(0xe8f5ff, 0xb4c8de, 0.78);
+      // 3점 조명: 따뜻한 메인 키 라이트 + 천공/지면 Hemisphere + 시원한 림 라이트
+      sceneHemiLight = new THREE.HemisphereLight(0xe8f5ff, 0x9fb8d4, 0.72);
       scene.add(sceneHemiLight);
 
-      sceneDirLight = new THREE.DirectionalLight(0xfff7e8, 0.58);
-      sceneDirLight.position.set(-16, 26, 14);
+      sceneDirLight = new THREE.DirectionalLight(0xfff4df, 0.88);
+      sceneDirLight.position.set(-16, 28, 15);
       sceneDirLight.castShadow = true;
-      sceneDirLight.shadow.mapSize.width = 2048;
-      sceneDirLight.shadow.mapSize.height = 2048;
+      sceneDirLight.shadow.mapSize.width = SHADOW_MAP_SIZE;
+      sceneDirLight.shadow.mapSize.height = SHADOW_MAP_SIZE;
       sceneDirLight.shadow.camera.near = 2;
-      sceneDirLight.shadow.camera.far = 72;
-      sceneDirLight.shadow.camera.left = -24;
-      sceneDirLight.shadow.camera.right = 24;
-      sceneDirLight.shadow.camera.top = 24;
-      sceneDirLight.shadow.camera.bottom = -24;
-      sceneDirLight.shadow.bias = -0.0006;
+      sceneDirLight.shadow.camera.far = 96;
+      sceneDirLight.shadow.camera.left = -22;
+      sceneDirLight.shadow.camera.right = 22;
+      sceneDirLight.shadow.camera.top = 22;
+      sceneDirLight.shadow.camera.bottom = -22;
+      sceneDirLight.shadow.bias = -0.0005;
+      sceneDirLight.shadow.normalBias = 0.03;
       scene.add(sceneDirLight);
 
-      sceneRimLight = new THREE.DirectionalLight(0x38bdf8, 0.16);
-      sceneRimLight.position.set(14, 12, -16);
+      sceneRimLight = new THREE.DirectionalLight(0x38bdf8, 0.34);
+      sceneRimLight.position.set(16, 13, -18);
       scene.add(sceneRimLight);
 
+      // 발광 요소에만 은은하게 번지는 UnrealBloomPass (모바일 0.5배 / 데스크톱 0.75배 해상도)
+      try {
+        if (THREE.EffectComposer && THREE.RenderPass && THREE.UnrealBloomPass) {
+          composer = new THREE.EffectComposer(renderer);
+          const renderPass = new THREE.RenderPass(scene, camera);
+          composer.addPass(renderPass);
+          const bw = Math.max(1, Math.floor(elContainer.clientWidth * BLOOM_BASE_SCALE));
+          const bh = Math.max(1, Math.floor(elContainer.clientHeight * BLOOM_BASE_SCALE));
+          bloomPass = new THREE.UnrealBloomPass(
+            new THREE.Vector2(bw, bh),
+            0.28, // strength: 과하지 않은 절제된 발광 번짐
+            0.35, // radius
+            0.82  // threshold: 파워업·섬광·별빛 등 밝은 발광 요소 중심
+          );
+          composer.addPass(bloomPass);
+          bloomEnabled = true;
+        }
+      } catch (err) {
+        console.warn('후처리(UnrealBloomPass) 초기화 실패로 기본 렌더 모드로 전환합니다:', err);
+        composer = null;
+        bloomPass = null;
+        bloomEnabled = false;
+      }
+
+      initInstancedPools();
+      initFloatingPool();
       buildOfficeLobby();
       resizeRenderer();
+    }
+
+    // 캐릭터 거대화 및 스테이지 스케일에 맞춰 그림자 카메라 범위를 동적으로 보정
+    function updateDynamicShadowCamera() {
+      if (!sceneDirLight || !sceneDirLight.shadow) return;
+      const gb = getStageGiantBounds();
+      const isGiant = state.phase === 'overferment';
+      const targetHalf = isGiant ? Math.max(24, Math.max(gb.hw, gb.hd) * 1.45) : 18;
+      const sc = sceneDirLight.shadow.camera;
+      if (Math.abs(sc.right - targetHalf) > 0.25) {
+        const next = THREE.MathUtils.lerp(sc.right, targetHalf, 0.08);
+        sc.left = -next;
+        sc.right = next;
+        sc.top = next;
+        sc.bottom = -next;
+        sc.far = Math.max(76, next * 3.8);
+        sc.updateProjectionMatrix();
+      }
+      if (player) {
+        _tmpVec3.set(player.x * 0.35, 0, player.z * 0.35);
+        sceneDirLight.target.position.lerp(_tmpVec3, 0.1);
+        sceneDirLight.target.updateMatrixWorld();
+      }
+    }
+
+    // 스테이지·거대화 진행도에 따른 배경/안개(FogExp2)/조명 색온도 부드러운 전환
+    function updateEnvironmentMood(dt) {
+      if (!scene || !scene.fog) return;
+      const lerpAmt = Math.min(1, dt * 2.8);
+      if (scene.background && scene.background.isColor) {
+        scene.background.lerp(envTargetBgColor, lerpAmt);
+      }
+      if (scene.fog.color) {
+        scene.fog.color.lerp(envTargetFogColor, lerpAmt);
+      }
+      if (typeof scene.fog.density === 'number') {
+        scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, envTargetFogDensity, lerpAmt);
+      }
+      if (sceneHemiLight) {
+        sceneHemiLight.color.lerp(envTargetHemiSky, lerpAmt);
+        sceneHemiLight.groundColor.lerp(envTargetHemiGround, lerpAmt);
+      }
+      if (sceneDirLight) {
+        sceneDirLight.color.lerp(envTargetDirColor, lerpAmt);
+      }
+      if (sceneRimLight) {
+        sceneRimLight.color.lerp(envTargetRimColor, lerpAmt);
+      }
+      if (bloomPass) {
+        const stg = STAGES[state.stageIndex] || STAGES[0];
+        const targetStrength = stg.theme === 'city' ? (state.phase === 'overferment' ? 0.34 : 0.22) : 0.38;
+        bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, targetStrength, lerpAmt);
+      }
+      updateDynamicShadowCamera();
     }
 
     function buildOfficeLobby() {
@@ -2728,15 +3156,34 @@
       if (spaceBackdropGroup) spaceBackdropGroup.visible = isSpace;
       if (galaxySpiralMesh) galaxySpiralMesh.visible = theme === 'galaxy';
 
+      // 테마별 목표 배경색·FogExp2 밀도·3점 조명 색온도 설정 (부드럽게 전환)
       if (theme === 'galaxy') {
-        scene.background = new THREE.Color(0x050214);
-        scene.fog = new THREE.Fog(0x050214, 95, 235);
+        envTargetBgColor.setHex(0x050214);
+        envTargetFogColor.setHex(0x0b0526);
+        envTargetFogDensity = 0.0038;
+        envTargetHemiSky.setHex(0xc4b5fd);
+        envTargetHemiGround.setHex(0x1e1b4b);
+        envTargetDirColor.setHex(0xf5d0fe);
+        envTargetRimColor.setHex(0x38bdf8);
       } else if (theme === 'planet') {
-        scene.background = new THREE.Color(0x060d20);
-        scene.fog = new THREE.Fog(0x060d20, 82, 200);
+        envTargetBgColor.setHex(0x060d20);
+        envTargetFogColor.setHex(0x0c1b3b);
+        envTargetFogDensity = 0.0044;
+        envTargetHemiSky.setHex(0x93c5fd);
+        envTargetHemiGround.setHex(0x0f172a);
+        envTargetDirColor.setHex(0xfff1d6);
+        envTargetRimColor.setHex(0x22d3ee);
       } else {
-        scene.background = new THREE.Color(0x2ea7e0);
-        scene.fog = new THREE.Fog(0x68c4f0, 56, 132);
+        envTargetBgColor.setHex(0x2ea7e0);
+        envTargetFogColor.setHex(0x7fd4f7);
+        envTargetFogDensity = 0.0072;
+        envTargetHemiSky.setHex(0xe8f5ff);
+        envTargetHemiGround.setHex(0x9fb8d4);
+        envTargetDirColor.setHex(0xfff4df);
+        envTargetRimColor.setHex(0x38bdf8);
+      }
+      if (!(scene.fog instanceof THREE.FogExp2)) {
+        scene.fog = new THREE.FogExp2(envTargetFogColor.getHex(), envTargetFogDensity);
       }
 
       if (cosmicArenaDeck) {
@@ -2747,16 +3194,16 @@
         }
       }
 
-      // Tune light contrast per theme (sculptural sunlit shadows in City, luminous cosmic glow in Space)
+      // 테마별 3점 조명 강도 밸런스 조정
       if (sceneHemiLight && sceneDirLight && sceneRimLight) {
         if (isSpace) {
-          sceneHemiLight.intensity = 0.76;
-          sceneDirLight.intensity = 0.80;
-          sceneRimLight.intensity = 0.28;
+          sceneHemiLight.intensity = 0.72;
+          sceneDirLight.intensity = 1.02;
+          sceneRimLight.intensity = 0.52;
         } else {
-          sceneHemiLight.intensity = 0.78;
-          sceneDirLight.intensity = 0.58;
-          sceneRimLight.intensity = 0.16;
+          sceneHemiLight.intensity = 0.74;
+          sceneDirLight.intensity = 0.88;
+          sceneRimLight.intensity = 0.34;
         }
       }
 
@@ -3078,7 +3525,15 @@
       const h = Math.max(1, Math.floor(rect.height));
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
       renderer.setSize(w, h, false);
+      if (composer) {
+        composer.setSize(w, h);
+      }
+      if (bloomPass) {
+        const bScale = perfState.qualityLevel === 1 ? 0.35 : BLOOM_BASE_SCALE;
+        bloomPass.setSize(Math.max(1, Math.floor(w * bScale)), Math.max(1, Math.floor(h * bScale)));
+      }
     }
 
     // =========================================================================
@@ -3088,6 +3543,7 @@
       const disposeGroup = (obj) => {
         if (!obj) return;
         scene.remove(obj);
+        disposeObject3D(obj);
       };
       if (player) disposeGroup(player.group);
       enemies.forEach((e) => disposeGroup(e.group));
@@ -3099,6 +3555,7 @@
       indoorRoomPieces.forEach((p) => disposeGroup(p.mesh));
       destructibleBuildings.forEach((b) => disposeGroup(b.group));
       flyingDebris.forEach((d) => disposeGroup(d.mesh));
+      clearInstancedPools();
 
       enemies = [];
       breads = [];
@@ -3426,27 +3883,34 @@
     // 8. VISUAL EFFECTS (FLOATING TEXT, PARTICLES, MINT COOLING, HEAT ORBS)
     // =========================================================================
     function projectToScreen(wx, wy, wz) {
-      const v = new THREE.Vector3(wx, wy, wz);
-      v.project(camera);
+      _tmpVec3.set(wx, wy, wz);
+      _tmpVec3.project(camera);
       const rect = elContainer.getBoundingClientRect();
       return {
-        x: (v.x * 0.5 + 0.5) * rect.width,
-        y: (-v.y * 0.5 + 0.5) * rect.height
+        x: (_tmpVec3.x * 0.5 + 0.5) * rect.width,
+        y: (-_tmpVec3.y * 0.5 + 0.5) * rect.height
       };
     }
 
     function spawnFloatingText(text, wx, wy, wz, colorClass = 'text-white', sizeClass = 'text-sm') {
-      if (elFloatingLayer.childElementCount >= 8) {
-        elFloatingLayer.firstElementChild.remove();
-      }
+      if (floatingPool.length === 0) initFloatingPool();
+      const div = floatingPool[floatingPoolCursor];
+      floatingPoolCursor = (floatingPoolCursor + 1) % floatingPool.length;
+      if (!div) return;
       const pos = projectToScreen(wx, wy, wz);
-      const div = document.createElement('div');
+      if (div._hideTimer) clearTimeout(div._hideTimer);
+      div.style.display = 'block';
       div.className = `float-pop tabular-nums tracking-tight ${colorClass} ${sizeClass}`;
       div.style.left = `${pos.x}px`;
       div.style.top = `${pos.y}px`;
       div.textContent = text;
-      elFloatingLayer.appendChild(div);
-      setTimeout(() => div.remove(), 700);
+      // 애니메이션 재시작
+      div.style.animation = 'none';
+      void div.offsetWidth;
+      div.style.animation = '';
+      div._hideTimer = setTimeout(() => {
+        div.style.display = 'none';
+      }, 720);
     }
 
     function triggerArcadeShake(hard = false) {
@@ -3727,30 +4191,23 @@
       elScoreDeltaSlot.classList.add('score-delta-pop');
     }
 
+    // InstancedMesh 풀 기반 파티클·연기 생성 (new Mesh/Material 반복 제거)
     function spawnParticles(x, y, z, colorHex, count = 10, speed = 5.5, isSteam = false) {
-      const geo = isSteam ? new THREE.SphereGeometry(0.18, 8, 8) : new THREE.SphereGeometry(0.14, 8, 8);
+      initInstancedPools();
+      const poolName = isSteam ? 'steam' : 'particle';
       for (let i = 0; i < count; i++) {
-        const mat = new THREE.MeshStandardMaterial({
-          color: colorHex,
-          roughness: 0.35,
-          transparent: true,
-          opacity: isSteam ? 0.65 : 0.95
-        });
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.position.set(x, y, z);
-        scene.add(mesh);
-
         const ang = Math.random() * Math.PI * 2;
         const spd = speed * (0.4 + Math.random() * 0.8);
-        particles.push({
-          mesh,
-          vx: Math.cos(ang) * spd,
-          vy: isSteam ? (1.8 + Math.random() * 2.2) : (2.5 + Math.random() * 4.0),
-          vz: Math.sin(ang) * spd,
-          life: isSteam ? 0.55 : 0.45 + Math.random() * 0.25,
-          maxLife: isSteam ? 0.55 : 0.65,
-          isSteam
-        });
+        spawnFromInstPool(
+          poolName,
+          x, y, z,
+          Math.cos(ang) * spd,
+          isSteam ? (1.8 + Math.random() * 2.2) : (2.5 + Math.random() * 4.0),
+          Math.sin(ang) * spd,
+          isSteam ? 0.55 : (0.42 + Math.random() * 0.25),
+          isSteam ? 1.0 : (0.85 + Math.random() * 0.4),
+          colorHex
+        );
       }
     }
 
@@ -3969,6 +4426,57 @@
       player.punchImpactFired = false;
     }
 
+    // InstancedMesh 풀 기반 방사형 스파크 파티클 (진지 펀치·크리티컬 임팩트)
+    function spawnSparkBurst(x, y, z, colorHex = 0xfef08a, count = 12, speed = 11.5) {
+      initInstancedPools();
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.3;
+        const elev = (Math.random() - 0.15) * 0.55;
+        const spd = speed * (0.65 + Math.random() * 0.65);
+        spawnFromInstPool(
+          'spark',
+          x, y, z,
+          Math.cos(ang) * spd,
+          2.2 + elev * spd,
+          Math.sin(ang) * spd,
+          0.26 + Math.random() * 0.16,
+          1.0,
+          colorHex,
+          0, 0, 0,
+          elev * -0.5, ang + Math.PI * 0.5, 0
+        );
+      }
+    }
+
+    // 파편(InstancedMesh) + 상승 연기 + 방사형 스파크 + 순간 섬광 플래시 폭발
+    function spawnExplosionBurst(x, y, z, primaryHex = 0xf97316, secondaryHex = 0x5eead4, count = 10) {
+      initInstancedPools();
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 4.0 + Math.random() * 6.5;
+        spawnFromInstPool(
+          'debris',
+          x, y + 0.2, z,
+          Math.cos(ang) * spd,
+          4.2 + Math.random() * 5.2,
+          Math.sin(ang) * spd,
+          0.55 + Math.random() * 0.35,
+          0.85 + Math.random() * 0.7,
+          primaryHex,
+          (Math.random() - 0.5) * 10,
+          (Math.random() - 0.5) * 10,
+          (Math.random() - 0.5) * 10
+        );
+      }
+      spawnParticles(x, y + 0.25, z, 0xe2e8f0, IS_MOBILE ? 3 : 5, 2.4, true); // 상승 연기
+      spawnSparkBurst(x, y + 0.3, z, secondaryHex, IS_MOBILE ? 6 : 8, 9.5); // 방사형 스파크
+      // 순간 섬광 플래시 구체 (공용 지오메트리·머티리얼 재사용)
+      const flashMesh = new THREE.Mesh(SHARED_GEO.flash, SHARED_MAT.flash);
+      flashMesh.position.set(x, y + 0.35, z);
+      scene.add(flashMesh);
+      shockwaves.push({ mesh: flashMesh, life: 0.18, maxLife: 0.18, maxScale: 2.8, isShared: true });
+    }
+
     function executeSeriousPunchImpact() {
       if (!player || state.status !== 'playing') return;
 
@@ -3981,11 +4489,17 @@
       const fistZ = player.z + dirZ * 3.1 + sideZ * 0.9;
 
       player.squishTimer = 0.14;
+      // 짧은 히트스톱과 미세한 화면 진동으로 진지 펀치 타격감 강화
+      state.hitstopTimer = Math.max(state.hitstopTimer, 0.055);
+      state.shakeIntensity = Math.max(state.shakeIntensity, 0.42);
       sfx.play('punch');
       spawnPunchBlastCone(fistX, 2.3, fistZ, player.facingAngle);
-      spawnShockwave(fistX, 2.2, fistZ, 0x05e6f2, 5.0, true);
-      spawnShockwave(fistX, 0.25, fistZ, 0x5eead4, 6.2, false);
-      spawnParticles(fistX, 2.1, fistZ, 0x38bdf8, 14, 9.0);
+      // 바닥 이중 원형 쇼크웨이브 링 + 방사형 스파크 + 폭발 섬광
+      spawnShockwave(fistX, 2.2, fistZ, 0x05e6f2, 5.2, true);
+      spawnShockwave(fistX, 0.25, fistZ, 0x5eead4, 6.8, false);
+      spawnShockwave(fistX, 0.22, fistZ, 0xfef08a, 4.4, false);
+      spawnSparkBurst(fistX, 1.8, fistZ, 0xfef08a, 14, 13.0);
+      spawnParticles(fistX, 2.1, fistZ, 0x38bdf8, 12, 9.0);
 
       let hitEnemiesCount = 0;
       let brokenWallCount = 0;
@@ -4159,8 +4673,8 @@
       scene.remove(w.group);
       state.wallBrokenCount++;
       sfx.play('wallBreak');
-      spawnParticles(w.x, w.y + 0.6, w.z, 0xf43f5e, 7, 6.0);
-      spawnParticles(w.x, w.y + 0.6, w.z, 0x5eead4, 6, 5.0);
+      // 벽 블록 파괴 시 파편·연기·섬광 폭발 이펙트
+      spawnExplosionBurst(w.x, w.y + 0.55, w.z, 0xf43f5e, 0x5eead4, 8);
       coolFloorAround(w.x, w.z + 1.0, 2.4);
       addScore(100, w.x, w.y + 1.3, w.z, 'text-teal-300', 'text-sm');
     }
@@ -4174,8 +4688,9 @@
 
       sfx.play('burst');
       coolFloorAround(e.x, e.z, e.isBag ? 3.2 : 2.3);
-      spawnParticles(e.x, 0.7, e.z, e.isBag ? 0xf97316 : 0xa855f7, 12, 6.2);
-      spawnParticles(e.x, 0.7, e.z, 0x5eead4, 8, 5.0);
+      // 적 처치 시 파편·연기·섬광 폭발 이펙트
+      spawnExplosionBurst(e.x, 0.65, e.z, e.isBag ? 0xf97316 : 0xa855f7, 0xfef08a, e.isBag ? 10 : 6);
+      spawnParticles(e.x, 0.7, e.z, 0x5eead4, 6, 5.0);
 
       const burstScore = (e.isBag ? 300 : 150) * Math.max(1, e.chainCount) * ((STAGES[state.stageIndex] || STAGES[0]).scoreMult || 1);
       spawnShockwave(e.x, 0.35, e.z, 0x5eead4, e.isBag ? 3.4 : 2.5, false);
@@ -4942,12 +5457,18 @@
         sw.life -= dt;
         if (sw.life <= 0) {
           scene.remove(sw.mesh);
+          if (!sw.isShared) disposeObject3D(sw.mesh);
           shockwaves.splice(i, 1);
           continue;
         }
         const prog = 1 - sw.life / sw.maxLife;
-        sw.mesh.scale.setScalar(0.5 + prog * sw.maxScale);
-        sw.mesh.material.opacity = (1 - prog) * 0.85;
+        if (sw.isShared) {
+          const s = (1 - prog) * sw.maxScale;
+          sw.mesh.scale.setScalar(Math.max(0.01, s));
+        } else {
+          sw.mesh.scale.setScalar(0.5 + prog * sw.maxScale);
+          if (sw.mesh.material) sw.mesh.material.opacity = (1 - prog) * 0.85;
+        }
       }
 
       // Exploding Indoor Office Room pieces (flying outward in slow-motion!)
@@ -5238,13 +5759,28 @@
 
     function gameLoop(ts) {
       rafId = requestAnimationFrame(gameLoop);
+      // 백그라운드 탭에서는 렌더링 및 물리 연산 일시 정지 (발열·배터리 절약)
+      if (perfState.pausedByVisibility || document.hidden) return;
       if (!lastTime) lastTime = ts;
       const dt = Math.min(0.05, (ts - lastTime) / 1000);
       lastTime = ts;
 
       update(dt);
+      updateInstancedPools(dt);
+      updateEnvironmentMood(dt);
+      updatePerfMonitor(dt);
       if (renderer && scene && camera) {
-        renderer.render(scene, camera);
+        if (bloomEnabled && composer) {
+          try {
+            composer.render();
+          } catch (err) {
+            console.warn('Bloom 렌더 오류로 기본 렌더 모드로 전환합니다:', err);
+            bloomEnabled = false;
+            renderer.render(scene, camera);
+          }
+        } else {
+          renderer.render(scene, camera);
+        }
       }
     }
 
@@ -5534,6 +6070,30 @@
     document.getElementById('btn-giant-test').addEventListener('click', () => {
       if (state.status !== 'playing') startGame(state.stageIndex);
       triggerOverFerment();
+    });
+
+    // 성능 디버그 오버레이 토글 (FPS 버튼 또는 F / ` 키)
+    function togglePerfDebug() {
+      perfState.debugVisible = !perfState.debugVisible;
+      const panel = document.getElementById('perf-debug-panel');
+      if (panel) panel.classList.toggle('hidden', !perfState.debugVisible);
+    }
+    const btnPerfToggle = document.getElementById('btn-perf-toggle');
+    if (btnPerfToggle) {
+      btnPerfToggle.addEventListener('click', togglePerfDebug);
+    }
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyF' || e.key === '`') {
+        togglePerfDebug();
+      }
+    });
+
+    // 브라우저 탭이 백그라운드로 이동하면 렌더·물리 연산을 일시 정지해 발열·배터리 절약
+    document.addEventListener('visibilitychange', () => {
+      perfState.pausedByVisibility = Boolean(document.hidden);
+      if (!document.hidden) {
+        lastTime = 0; // 복귀 시 dt 점프(순간이동) 방지
+      }
     });
 
     document.getElementById('btn-quick-restart').addEventListener('click', () => {
