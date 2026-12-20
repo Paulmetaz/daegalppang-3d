@@ -541,7 +541,7 @@
       </div>
 
       <!-- INTERACTIVE GIANT BOSS DAEGALPPANG OVERLAY -->
-      <div id="boss-overlay" class="hidden absolute inset-0 z-35 flex flex-col items-center justify-center p-5 text-center backdrop-blur-[2px]">
+      <div id="boss-overlay" class="hidden absolute inset-0 flex flex-col items-center justify-center p-5 text-center backdrop-blur-[2px] pointer-events-auto" style="z-index: 38;">
         <div class="w-full max-w-xs mb-4 pointer-events-none">
           <div class="flex items-center justify-between mb-1 px-1">
             <span id="boss-stage-label" class="px-2.5 py-0.5 rounded-full bg-rose-500/90 border border-white/40 text-white text-[10px] font-black tracking-wider uppercase shadow">BOSS</span>
@@ -3626,6 +3626,7 @@
     function summonBoss(isAuto = false) {
       if (boss.active) return;
       sfx.unlock();
+      elSlowMoVignette.classList.remove('active');
       boss.active = true;
       boss.clearing = false;
       boss.stageIdx = Math.min(BOSS_STAGES.length - 1, state.stageIndex);
@@ -3838,17 +3839,12 @@
       state.transformFlashTimer = 0.48;
 
       // Slow-Motion Wide-Angle Lens Warp & Building-Shattering Giant Transformation!
+      state.hitstopTimer = 0;
       state.slowMoTimer = state.slowMoDuration;
       state.giantLensBurst = 1.0;
       elSlowMoVignette.classList.add('active');
       swapPlayerToForm('giant');
       triggerArcadeShake(true);
-      if (!state.bossAutoSpawned) {
-        state.bossAutoSpawned = true;
-        setTimeout(() => {
-          if (state.status === 'playing' && !boss.active) summonBoss(true);
-        }, 900);
-      }
 
       // Shatter every wall, glass window, pillar & ceiling beam of the indoor room radially outward!
       indoorRoomPieces.forEach((p) => {
@@ -4231,16 +4227,9 @@
       // Live Arcade Combo & Fever decay
       updateComboAndFever(rawDt);
 
-      // Pause 3D action countdown slightly while Boss mash overlay is active
+      // Pause 3D action countdown while manual Boss mash overlay is open
       if (boss.active) {
         updateHUD();
-        return;
-      }
-
-      // Auto-summon boss late in grow phase (once per round)
-      if (state.phase === 'grow' && !state.bossAutoSpawned && state.totalTimeLeft <= 18.0) {
-        state.bossAutoSpawned = true;
-        summonBoss(true);
         return;
       }
 
